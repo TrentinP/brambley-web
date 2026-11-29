@@ -4,6 +4,8 @@ async function text(path){const r=await fetch(RAW+path+'?v='+Date.now());if(!r.o
 function csv(s){const [h,...rs]=s.trim().split(/\r?\n/).map(x=>x.split(','));return rs.map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]])))}
 function clock(s){return new Date(s).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles'})}
 const LIVE='https://brambley-live-weather.trentin.workers.dev/current';
+const supplement=window.BrambleySupplements||{load:async()=>null,monthly:rows=>rows,solar:rows=>rows.map(row=>({...row,source:'brambley'})),calendar:rows=>rows,sourceName:source=>source==='brambley'?'Brambley':'Unavailable'};
+const supplementalPromise=supplement.load(RAW);
 let current;
 try{
   const archived=JSON.parse(await text('data/current.json'));
@@ -47,7 +49,12 @@ new Chart($('brw-winddir-chart'),{type:'line',data:{labels,datasets:[{data:rows.
 new Chart($('brw-sun-chart'),{type:'line',data:{labels,datasets:[{data:rows.map(r=>num(r.solar_radiation_w_m2)),borderColor:'#9a7b45',backgroundColor:'rgba(154,123,69,.10)',fill:true,borderWidth:1.6,pointRadius:0,tension:.18}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{...axis,y:{beginAtZero:true,title:{display:true,text:'W/m²'},ticks:{maxTicksLimit:5}}}}});}catch(e){console.error('Intraday charts:',e)}
 
 try{
-const all=csv(await text('data/historical/monthly_temperature_2007_2026.csv'));
+const onsite=csv(await text('data/historical/monthly_temperature_2007_2026.csv'));
+const supplemental=await supplementalPromise,all=supplement.monthly(onsite,supplemental);
+const marked=all.filter(x=>x.supplemented);
+$('brw-temp-source-note').textContent=marked.length
+  ? 'Diamond points and dashed segments include Bowerman Airport observations. '+marked.map(x=>x.month+': '+x.onsite_days+' Brambley days, '+x.external_days+' supplemented days'+(x.missing_days?', '+x.missing_days+' missing days':'')).join('; ')+'. Airport highs and lows are sampled extremes. Brambley records and seasonal comparisons use on-site observations only.'
+  : 'Monthly temperatures use Brambley observations. Months with too few valid readings remain absent until an adequately covered supplement is available.';
 let chart;
 function renderTemp(range){
   const rows=range==='all'?all:all.slice(-12*Number(range));
@@ -56,17 +63,23 @@ function renderTemp(range){
   if(!vals.length)return;
   const lo=Math.floor(Math.min(...vals)/5)*5-5,hi=Math.ceil(Math.max(...vals)/5)*5+5;
   const data={labels:rows.map(x=>x.month),datasets:[
-    {label:'Record high',data:rh,borderColor:'#a43b32',backgroundColor:'#a43b32',borderWidth:1.5,pointRadius:0,spanGaps:true},
+    {label:'Monthly maximum',data:rh,borderColor:'#a43b32',backgroundColor:'#a43b32',borderWidth:1.5,pointRadius:0,spanGaps:true},
     {label:'Average high',data:ah,borderColor:'#d28a3a',backgroundColor:'#d28a3a',borderWidth:2.5,pointRadius:0,spanGaps:true},
     {label:'Average low',data:al,borderColor:'#5683a6',backgroundColor:'#5683a6',borderWidth:2.5,pointRadius:0,spanGaps:true},
-    {label:'Record low',data:rl,borderColor:'#315b85',backgroundColor:'#315b85',borderWidth:1.5,pointRadius:0,spanGaps:true}
+    {label:'Monthly minimum',data:rl,borderColor:'#315b85',backgroundColor:'#315b85',borderWidth:1.5,pointRadius:0,spanGaps:true}
   ]};
-  if(chart){chart.data=data;chart.options.scales.y.min=lo;chart.options.scales.y.max=hi;chart.update()}
-  else chart=new Chart($('brw-temp-chart'),{type:'line',data,options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#3f413b'}}},scales:{x:{ticks:{maxTicksLimit:10}},y:{min:lo,max:hi,title:{display:true,text:'Temperature (°C)'},ticks:{stepSize:5}}}}});
+  data.datasets.forEach(dataset=>{
+    dataset.pointRadius=rows.map(row=>row.supplemented?4:0);
+    dataset.pointStyle='rectRot';
+    dataset.segment={borderDash:ctx=>rows[ctx.p0DataIndex]?.supplemented||rows[ctx.p1DataIndex]?.supplemented?[6,4]:undefined};
+  });
+  const tooltip={callbacks:{afterBody:items=>{const row=rows[items[0]?.dataIndex];return row?.supplemented?[row.source_name,row.onsite_days+' Brambley days; '+row.external_days+' airport days',row.missing_days?row.missing_days+' days unavailable':'All days represented']:['Brambley observations']}}};
+  if(chart){chart.data=data;chart.options.plugins.tooltip=tooltip;chart.options.scales.y.min=lo;chart.options.scales.y.max=hi;chart.update()}
+  else chart=new Chart($('brw-temp-chart'),{type:'line',data,options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{tooltip,legend:{labels:{color:'#3f413b'}}},scales:{x:{ticks:{maxTicksLimit:10}},y:{min:lo,max:hi,title:{display:true,text:'Temperature (°C)'},ticks:{stepSize:5}}}}});
 }
 const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const byMonth=Array.from({length:12},()=>[]);
-all.forEach(x=>{const hi=num(x.avg_high_c),lo=num(x.avg_low_c),mi=Number((x.month||'').slice(5,7))-1;if(mi>=0&&hi!==null&&lo!==null)byMonth[mi].push((hi+lo)/2)});
+onsite.forEach(x=>{const hi=num(x.avg_high_c),lo=num(x.avg_low_c),mi=Number((x.month||'').slice(5,7))-1;if(mi>=0&&hi!==null&&lo!==null)byMonth[mi].push((hi+lo)/2)});
 const means=byMonth.map(a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null),usable=means.filter(v=>v!==null);
 if(usable.length){
  const warm=Math.max(...usable),cold=Math.min(...usable),wi=means.indexOf(warm),ci=means.indexOf(cold);
@@ -79,17 +92,69 @@ $('brw-temp-range').onclick=e=>{const b=e.target.closest('button[data-years]');i
 
 try{const a=csv(await text('data/historical/monthly_rainfall_2020_2026.csv')),av=csv(await text('data/historical/rainfall_average_2020_2025.csv')),avg=Object.fromEntries(av.map(x=>[Number(x.month),num(x.average_rain_mm)])),normal=[10.91,6.65,7.74,5.35,2.99,2.01,.85,1.35,2.53,6.91,10.95,10.52].map(v=>v*25.4);const wet=a.filter(x=>num(x.monthly_rain_mm)!==null).reduce((p,x)=>num(x.monthly_rain_mm)>num(p.monthly_rain_mm)?x:p);$('brw-wet-month').textContent=n(wet.monthly_rain_mm,1)+' mm';$('brw-wet-detail').textContent=new Date(wet.month+'-02T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})+' · monthly total';new Chart($('brw-rain-chart'),{data:{labels:a.map(x=>x.month),datasets:[{type:'bar',label:'Observed rainfall',data:a.map(x=>num(x.monthly_rain_mm)),backgroundColor:'rgba(79,98,56,.62)',borderColor:'#4f6238',borderWidth:1},{type:'line',label:'Brambley average (2020–2025)',data:a.map(x=>avg[Number(x.month.slice(5,7))]),borderColor:'#596451',backgroundColor:'#596451',pointRadius:0,borderWidth:2.2},{type:'line',label:'NOAA normal (1991–2020)',data:a.map(x=>normal[Number(x.month.slice(5,7))-1]),borderColor:'#9b603e',backgroundColor:'#9b603e',borderDash:[8,5],pointRadius:0,borderWidth:2.5}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#3f413b'}}},scales:{x:{ticks:{maxTicksLimit:14}},y:{beginAtZero:true,title:{display:true,text:'Rainfall (mm)'}}}}})}catch(e){console.error('Rainfall chart:',e)}
 
-try{const solar=JSON.parse(await text('data/solar-resource.json')),all=(solar.daily||[]).filter(x=>num(x.kwh_m2)!==null&&(!x.complete||Number(x.kwh_m2)>0));
-const valid=(solar.daily||[]).filter(x=>num(x.kwh_m2)!==null&&Number(x.kwh_m2)>0.03);
-const latest=current?.observed_at_local?.slice(0,10)||valid.at(-1)?.date||'',ymNow=latest.slice(0,7),monthDays=valid.filter(x=>x.date.startsWith(ymNow)),todaySolar=(solar.daily||[]).find(x=>x.date===latest);
-$('brw-solar-today').textContent=n(todaySolar?.kwh_m2,2)+' kWh/m²';
-$('brw-solar-monthavg').textContent=n(monthDays.length?monthDays.reduce((s,x)=>s+Number(x.kwh_m2),0)/monthDays.length:null,2)+' kWh/m²/day';
-const bright=valid.reduce((p,x)=>Number(x.kwh_m2)>Number(p.kwh_m2)?x:p),dark=valid.reduce((p,x)=>Number(x.kwh_m2)<Number(p.kwh_m2)?x:p);
-const niceDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
-$('brw-solar-bright').textContent=n(bright.kwh_m2,2)+' kWh/m²';$('brw-solar-bright-date').textContent=niceDate(bright.date);
-$('brw-solar-dark').textContent=n(dark.kwh_m2,2)+' kWh/m²';$('brw-solar-dark-date').textContent=niceDate(dark.date);
-const years={};valid.forEach(x=>{const y=x.date.slice(0,4);(years[y]??=[]).push(x)});
-const annual=Object.entries(years).filter(([y,a])=>a.length>=330).map(([y,a])=>a.reduce((s,x)=>s+Number(x.kwh_m2),0)),annualMean=annual.length?annual.reduce((s,v)=>s+v,0)/annual.length:null;
-$('brw-solar-annual').textContent=n(annualMean,0)+' kWh/m²/yr';$('brw-solar-power').textContent=n(annualMean===null?null:annualMean*.20,0)+' kWh/m²/yr';
-let chart;function render(range){let rows=all;if(range!=='all'){const cutoff=new Date();cutoff.setFullYear(cutoff.getFullYear()-Number(range));rows=all.filter(x=>new Date(x.date+'T12:00:00')>=cutoff)}const data={labels:rows.map(x=>x.date),datasets:[{label:'Daily solar energy',data:rows.map(x=>num(x.kwh_m2)),borderWidth:2,pointRadius:rows.length<45?2:0,spanGaps:false,tension:.12}]};if(chart){chart.data=data;chart.update()}else chart=new Chart($('brw-solar-chart'),{type:'line',data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:12}},y:{beginAtZero:true,title:{display:true,text:'Daily solar energy (kWh/m²)'}}}}})}render('1');$('brw-solar-range').onclick=e=>{const b=e.target.closest('button[data-years]');if(!b)return;$('brw-solar-range').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));render(b.dataset.years)};const r=solar.seasonal_records||{};if(r.ready&&r.highest&&r.lowest){$('brw-solar-highmonth').textContent=r.highest.month_name;$('brw-solar-highdetail').textContent=n(r.highest.average_daily_kwh_m2,2)+' kWh/m²/day · '+r.highest.days_observed+' complete days observed.';$('brw-solar-lowmonth').textContent=r.lowest.month_name;$('brw-solar-lowdetail').textContent=n(r.lowest.average_daily_kwh_m2,2)+' kWh/m²/day · '+r.lowest.days_observed+' complete days observed.'}}catch(e){console.error('Solar resource:',e)}
+try {
+  const solar=JSON.parse(await text('data/solar-resource.json'));
+  const supplemental=await supplementalPromise;
+  const merged=supplement.solar(solar.daily||[],supplemental),all=supplement.calendar(merged);
+  const valid=merged.filter(x=>num(x.kwh_m2)!==null&&x.complete===true);
+  const onsiteValid=valid.filter(x=>x.source==='brambley'&&Number(x.kwh_m2)>0.03);
+  const localParts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  const todayDate=localParts.year+'-'+localParts.month+'-'+localParts.day,ymNow=todayDate.slice(0,7);
+  const monthDays=valid.filter(x=>x.date.startsWith(ymNow)),todaySolar=merged.find(x=>x.date===todayDate);
+  const donorDays=monthDays.filter(x=>x.source!=='brambley').length;
+  $('brw-solar-today').textContent=n(todaySolar?.kwh_m2,2)+' kWh/m²';
+  $('brw-solar-monthavg').textContent=n(monthDays.length?monthDays.reduce((s,x)=>s+Number(x.kwh_m2),0)/monthDays.length:null,2)+' kWh/m²/day';
+  $('brw-solar-month-detail').textContent=!supplemental
+    ? 'Original station archive only. The supplement and its daily coverage checks are unavailable.'
+    : monthDays.length
+      ? monthDays.length+' adequately covered days: '+(monthDays.length-donorDays)+' Brambley, '+donorDays+' regional reference. Incomplete days are excluded.'
+      : 'No complete daily solar measurements are available for this month yet.';
+  const niceDate=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  if(onsiteValid.length){
+    const bright=onsiteValid.reduce((p,x)=>Number(x.kwh_m2)>Number(p.kwh_m2)?x:p),dark=onsiteValid.reduce((p,x)=>Number(x.kwh_m2)<Number(p.kwh_m2)?x:p);
+    $('brw-solar-bright').textContent=n(bright.kwh_m2,2)+' kWh/m²';$('brw-solar-bright-date').textContent=niceDate(bright.date)+' · Brambley';
+    $('brw-solar-dark').textContent=n(dark.kwh_m2,2)+' kWh/m²';$('brw-solar-dark-date').textContent=niceDate(dark.date)+' · Brambley';
+  }
+  const years={},months={};
+  onsiteValid.forEach(x=>{(years[x.date.slice(0,4)]??=[]).push(x);(months[x.date.slice(0,7)]??=[]).push(x)});
+  const annual=Object.values(years).filter(a=>a.length>=330).map(a=>a.reduce((s,x)=>s+Number(x.kwh_m2),0));
+  const annualMean=annual.length?annual.reduce((s,v)=>s+v,0)/annual.length:null;
+  $('brw-solar-annual').textContent=n(annualMean,0)+' kWh/m²/yr';$('brw-solar-power').textContent=n(annualMean===null?null:annualMean*.20,0)+' kWh/m²/yr';
+  const calendarMonths={};
+  Object.entries(months).filter(([ym,a])=>ym<ymNow&&a.length>=20).forEach(([ym,a])=>{(calendarMonths[ym.slice(5,7)]??=[]).push(...a)});
+  const seasonal=Object.entries(calendarMonths).map(([month,days])=>({month:Number(month),days:days.length,value:days.reduce((s,x)=>s+Number(x.kwh_m2),0)/days.length}));
+  if(seasonal.length>=2){
+    const highest=seasonal.reduce((p,x)=>x.value>p.value?x:p),lowest=seasonal.reduce((p,x)=>x.value<p.value?x:p);
+    const monthName=m=>new Date(2020,m-1,15).toLocaleDateString('en-US',{month:'long'});
+    $('brw-solar-highmonth').textContent=monthName(highest.month);$('brw-solar-highdetail').textContent=n(highest.value,2)+' kWh/m²/day · '+highest.days+' Brambley days.';
+    $('brw-solar-lowmonth').textContent=monthName(lowest.month);$('brw-solar-lowdetail').textContent=n(lowest.value,2)+' kWh/m²/day · '+lowest.days+' Brambley days.';
+  }
+  let chart;
+  function render(range){
+    let rows=all;
+    if(range!=='all'){
+      const cutoff=new Date();cutoff.setFullYear(cutoff.getFullYear()-Number(range));
+      rows=all.filter(x=>new Date(x.date+'T12:00:00')>=cutoff);
+    }
+    const data={labels:rows.map(x=>x.date),datasets:[
+      {label:'Brambley observations',data:rows.map(x=>x.source==='brambley'?num(x.kwh_m2):null),borderColor:'#5f7250',backgroundColor:'#5f7250',borderWidth:2,pointRadius:rows.length<45?2:0,spanGaps:false,tension:.12},
+      {label:'Black Knob regional reference',data:rows.map(x=>x.source==='bkbw1'?num(x.kwh_m2):null),borderColor:'#9a7b45',backgroundColor:'#9a7b45',borderDash:[6,4],borderWidth:2,pointStyle:'rectRot',pointRadius:2,spanGaps:false,tension:.12}
+    ]};
+    const tooltip={callbacks:{afterBody:items=>{
+      const row=rows[items[0]?.dataIndex];if(!row)return[];
+      const notes=[supplement.sourceName(row.source,supplemental)];
+      if(row.source&&row.source!=='brambley')notes.push('Measured at the reference station; regional estimate for Brambley.');
+      if(!row.complete)notes.push('Partial day');
+      return notes;
+    }}};
+    if(chart){chart.data=data;chart.options.plugins.tooltip=tooltip;chart.update()}
+    else chart=new Chart($('brw-solar-chart'),{type:'line',data,options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{tooltip,legend:{display:true,labels:{color:'#3f413b'}}},scales:{x:{ticks:{maxTicksLimit:12}},y:{beginAtZero:true,title:{display:true,text:'Daily solar energy (kWh/m²)'}}}}});
+  }
+  render('1');
+  $('brw-solar-range').onclick=e=>{const b=e.target.closest('button[data-years]');if(!b)return;$('brw-solar-range').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));render(b.dataset.years)};
+  const external=valid.filter(x=>x.source==='bkbw1');
+  $('brw-solar-note').textContent=external.length
+    ? 'Dashed gold points are Black Knob measurements used as a regional reference. Gaps remain where neither station has adequate coverage. Supplement available through '+niceDate(supplemental.as_of_date)+'.'
+    : 'Brambley daily solar observations. Gaps indicate missing data; no regional supplement is currently available.';
+}catch(e){console.error('Solar resource:',e)}
 })();

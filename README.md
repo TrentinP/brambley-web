@@ -41,6 +41,31 @@ The website repository consumes, rather than replaces, the existing data pipelin
 
 Those repositories remain the source of truth for collected observations and generated archives.
 
+## Nearby weather supplements
+
+The weather and archive pages optionally consume `data/supplemental/weather.json`
+from `brambley-weather`. This separate, source-tagged layer covers completed days
+from October 2026. Temperature gaps use Hoquiam Bowerman Airport (HQM); unusable
+solar days use fully covered Black Knob (BKBW1) hourly solar measurements. These
+are regional estimates for Brambley, measured at the named external stations.
+
+Monthly supplemented temperatures have diamond markers, dashed segments and
+source counts. Solar reference values have a separate gold series. The archive
+and its CSV download identify sources for individual temperature fields and the
+solar group. Missing solar coverage remains a gap, including the five incomplete
+Black Knob days in October 2026. The donor's solar peak is labeled as an hourly
+mean peak. Original station CSVs are never modified by the display layer.
+
+Current conditions and intraday charts continue to show the Brambley station.
+All-time site records, solar seasonal comparisons and panel-output figures
+exclude external measurements. No Brambley coordinates or station distances
+are included. If the optional supplement fails to load, the original station
+record remains available, with a coverage warning for the solar summary.
+
+Validation: `node --test tests/weather-supplements.test.cjs`, `node --check` on
+the three weather scripts, and `npm run build`. Publish the backend supplement
+before deploying these pages to enable the new data immediately.
+
 ## Artwork still required
 
 The two SVGs under `public/assets/home/` and `public/assets/about/` are intentionally plain migration placeholders. They are **not** proposed replacements for the approved Brambley artwork.

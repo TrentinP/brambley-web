@@ -40,6 +40,7 @@ import '../styles/weather-station.css';
       <div class="brw-sectionhead"><div><span>CLIMATE AT BRAMBLEY</span><h3>Historical Temperatures</h3></div><p>Monthly observations extend back to 2007.</p></div>
       <div class="brw-range" id="brw-temp-range"><button data-years="1">1 year</button><button data-years="5" class="active">5 years</button><button data-years="10">10 years</button><button data-years="all">All</button></div>
       <div class="brw-chart"><canvas id="brw-temp-chart"></canvas></div>
+      <p class="brw-note" id="brw-temp-source-note">Where station readings are missing, marked monthly points may include nearby observations from Hoquiam Bowerman Airport. All-time Brambley records use the on-site observations.</p>
       <div class="brw-facts">
         <div class="brw-fact"><small>HIGHEST RECORDED</small><strong>41.9°C</strong><p>June 27, 2021</p></div>
         <div class="brw-fact"><small>LOWEST RECORDED</small><strong>-7.6°C</strong><p>January 12, 2024</p></div>
@@ -61,17 +62,17 @@ import '../styles/weather-station.css';
     </section>
     
     <section class="brw-section brw-solar">
-      <div class="brw-sectionhead"><div><span>SOLAR &amp; LIGHT</span><h3>Observed Solar Resource</h3></div><p>Site-specific observations for understanding the practical solar resource at Brambley.</p></div>
+      <div class="brw-sectionhead"><div><span>SOLAR &amp; LIGHT</span><h3>Solar Resource</h3></div><p>Brambley observations, with gaps supplemented by clearly marked regional measurements.</p></div>
       <div class="brw-solar-summary">
         <article><small>Today’s solar energy</small><strong id="brw-solar-today">--</strong><p>Integrated solar energy since local midnight.</p></article>
-        <article><small>Current month average</small><strong id="brw-solar-monthavg">--</strong><p>Average daily solar energy for observed days this month.</p></article>
+        <article><small>Current month average</small><strong id="brw-solar-monthavg">--</strong><p id="brw-solar-month-detail">Average daily solar energy for days with adequate coverage this month.</p></article>
       </div>
       <div class="brw-seasonal"><div class="brw-recordgrid">
         <article><small>Highest average daily solar energy</small><strong id="brw-solar-highmonth">Building the record</strong><p id="brw-solar-highdetail">Seasonal comparison will appear after sufficient observations accumulate.</p></article>
         <article><small>Lowest average daily solar energy</small><strong id="brw-solar-lowmonth">Building the record</strong><p id="brw-solar-lowdetail">At least 20 complete daily records are required for a calendar month.</p></article>
       </div></div>
       <div class="brw-solarhistory">
-        <div class="brw-subhead"><div><small>DAILY SOLAR ENERGY</small><h4>Solar energy over time</h4></div><p>Total observed solar energy received each day in kWh/m².</p></div>
+        <div class="brw-subhead"><div><small>DAILY SOLAR ENERGY</small><h4>Solar energy over time</h4></div><p>Daily energy in kWh/m². The legend distinguishes Brambley from the regional reference station.</p></div>
         <div class="brw-range" id="brw-solar-range"><button data-years="1" class="active">1 year</button><button data-years="5">5 years</button><button data-years="10">10 years</button><button data-years="all">All</button></div>
         <div class="brw-chart brw-solar-chart"><canvas id="brw-solar-chart"></canvas></div>
         <p class="brw-note" id="brw-solar-note">The daily solar archive begins with the historical station record.</p>
@@ -82,7 +83,7 @@ import '../styles/weather-station.css';
           <div class="brw-fact"><small>ILLUSTRATIVE PANEL OUTPUT</small><strong id="brw-solar-power">--</strong><p>Per m² of panel per year, assuming 20% conversion efficiency.</p></div>
         </div>
       </div>
-      <p class="brw-note">The station sensor provides useful local observations, but it is not represented here as a calibrated utility-grade pyranometer or formal photovoltaic site assessment.</p>
+      <p class="brw-note">Black Knob (BKBW1) supplies measured regional solar radiation where the Brambley sensor record is missing or incomplete. Cloud cover and exposure can differ between sites. Regional values are excluded from Brambley records, seasonal comparisons and panel-output figures. The Brambley sensor is not a calibrated utility-grade pyranometer or a formal photovoltaic site assessment.</p>
     </section>
     
     <div class="brw-archive"><div><span>WEATHER DATA ARCHIVE</span><h3>Explore the observations</h3><p>Historical daily weather records are available from January 2020 onward, with monthly temperature records extending to 2007.</p></div><a href="/weather-data-archive">Open Weather Archive →</a></div>
@@ -91,5 +92,6 @@ import '../styles/weather-station.css';
   </main>
 
   <script is:inline src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script is:inline src="/scripts/weather-supplements.js"></script>
   <script is:inline src="/scripts/weather-station.js"></script>
 </BaseLayout>
