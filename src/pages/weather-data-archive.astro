@@ -16,6 +16,7 @@ import '../styles/weather-archive.css';
     
       <section class="bwa-intro">
         <p>This archive presents daily summaries from the Brambley weather record. Temperatures and precipitation are shown in SI units; wind speed remains in knots. Select a year and month, then click any row to view the additional measurements available for that date.</p>
+        <p id="bwa-supplement-note">Marked entries use nearby station measurements to supplement gaps from October 2026 onward. Expand a row to see each source. Source labels and coverage are also included in the CSV download.</p>
       </section>
     
       <section class="bwa-tools">
@@ -35,10 +36,11 @@ import '../styles/weather-archive.css';
       </div>
     
       <footer class="bwa-foot">
-        <p><strong>About the record.</strong> The historical spreadsheet archive begins on 15 January 2020. Some dates or individual measurements are absent in the source record and are intentionally left blank rather than estimated. Earlier records contain the core daily temperature, rainfall and wind measurements. Additional pressure, humidity, UV and solar fields appear where the source record supports them. Historical solar values are station observations and should not be treated as a calibrated photovoltaic site assessment.</p>
+        <p><strong>About the record.</strong> The historical spreadsheet archive begins on 15 January 2020. Original Brambley observations are retained. From October 2026, missing temperature readings may be supplemented with observations from Hoquiam Bowerman Airport (HQM), and missing or incomplete daily solar energy with Black Knob (BKBW1). These are observations at other stations and regional estimates for Brambley. Airport highs and lows are the extremes of sampled readings. Days without adequate data remain blank. Nearby observations are supplied through the <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>. Solar measurements are not a calibrated assessment of photovoltaic yield at Brambley.</p>
       </footer>
     </div>
   </main>
 
+  <script is:inline src="/scripts/weather-supplements.js"></script>
   <script is:inline src="/scripts/weather-archive.js"></script>
 </BaseLayout>
